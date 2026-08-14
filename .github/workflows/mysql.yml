@@ -1,0 +1,63 @@
+name: MySQL 8 integration
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install MySQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mysql-client
+
+      - name: Load schema
+        env:
+          MYSQL_PWD: root
+        run: mysql -h 127.0.0.1 -u root < schema.sql
+
+      - name: Create procedures
+        env:
+          MYSQL_PWD: root
+        run: mysql -h 127.0.0.1 -u root < procedures.sql
+
+      - name: Load sample data
+        env:
+          MYSQL_PWD: root
+        run: mysql -h 127.0.0.1 -u root < sample_data.sql
+
+      - name: Run positive verification
+        env:
+          MYSQL_PWD: root
+        run: mysql -h 127.0.0.1 -u root < verify.sql
+
+      - name: Prove past-dated booking is rejected
+        env:
+          MYSQL_PWD: root
+        shell: bash
+        run: |
+          if mysql -h 127.0.0.1 -u root < verify_negative.sql; then
+            echo "ERROR: past-dated reservation unexpectedly succeeded"
+            exit 1
+          else
+            echo "Expected failure observed: booking-date trigger is enforced"
+          fi
